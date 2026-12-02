@@ -3,7 +3,7 @@ name: All World Ofertas
 
 on:
   schedule:
-    - cron: '0,30 11-23,0-1 * * *'
+    - cron: */10 11-23,0-1 * * *
   workflow_dispatch:
 
 permissions:
