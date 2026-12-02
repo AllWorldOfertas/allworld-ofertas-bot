@@ -1,0 +1,93 @@
+
+name: All World Ofertas
+
+on:
+  schedule:
+    - cron: '0,30 11-23,0-1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-world-ofertas
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar bibliotecas
+        run: pip install gspread requests
+
+      - name: Publicar oferta
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+        run: |
+          python <<'PY'
+          import os
+          import json
+          import gspread
+          import requests
+
+          gc = gspread.service_account_from_dict(
+              json.loads(os.environ["GOOGLE_CREDENTIALS"]),
+              scopes=["https://www.googleapis.com/auth/spreadsheets"]
+          )
+
+          aba = gc.open_by_key(
+              "1sW16DOXRSaaGb36XN08nP9eOZPajKw-anfK5UhuINaM"
+          ).sheet1
+
+          token = os.environ["TELEGRAM_TOKEN"]
+          canal = "@allworldofertas"
+
+          for i, linha in enumerate(aba.get_all_values()[1:], start=2):
+              link, nome, preco, publicado = (linha + [""] * 4)[:4]
+
+              if publicado.strip() or not all([link, nome, preco]):
+                  continue
+
+              preco = preco.replace("R$", "").strip()
+
+              mensagem = (
+                  "🔥 ALL WORLD OFERTAS 🔥\n\n"
+                  f"📦 {nome}\n\n"
+                  f"💰 Por apenas R$ {preco}\n\n"
+                  f"🛒 Compre pelo Mercado Livre:\n{link}\n\n"
+                  "⚠️ Preço sujeito a alteração.\n"
+                  "Link de afiliado: podemos receber comissão."
+              )
+
+              aba.update_cell(i, 4, "ENVIANDO")
+
+              try:
+                  resposta = requests.post(
+                      f"https://api.telegram.org/bot{token}/sendMessage",
+                      json={"chat_id": canal, "text": mensagem},
+                      timeout=60
+                  )
+
+                  if resposta.ok and resposta.json().get("ok"):
+                      aba.update_cell(i, 4, "SIM")
+                      print("Oferta publicada:", nome)
+                  else:
+                      aba.update_cell(i, 4, "VERIFICAR")
+                      raise SystemExit("Confira a publicação no Telegram.")
+
+              except Exception:
+                  aba.update_cell(i, 4, "VERIFICAR")
+                  raise SystemExit("Confira o Telegram antes de repetir.")
+
+              break
+          else:
+              print("Nenhuma oferta pendente.")
+          PY
