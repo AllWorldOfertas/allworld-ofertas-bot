@@ -2,7 +2,9 @@ name: Instagram - Teste de artes
 
 on:
   workflow_dispatch:
-
+  
+permissions:
+  contents: write
 jobs:
   gerar-artes:
     runs-on: ubuntu-latest
@@ -72,3 +74,50 @@ jobs:
           name: artes-instagram
           path: instagram/saida/
           if-no-files-found: warn
+      - name: Disponibilizar imagem publica
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import shutil
+          import subprocess
+          import requests
+          import time
+
+          if not os.path.exists("saida/oferta.json"):
+              print("Nenhuma oferta para publicar.")
+              raise SystemExit(0)
+
+          with open("saida/oferta.json", encoding="utf-8") as f:
+              oferta = json.load(f)
+
+          os.makedirs("publicadas", exist_ok=True)
+
+          destino = f"publicadas/feed_{os.environ['GITHUB_RUN_ID']}.jpg"
+          shutil.copyfile(oferta["feed"], destino)
+
+          subprocess.run(["git", "config", "user.name", "All World Bot"], check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+          subprocess.run(["git", "add", "--", destino], check=True)
+          subprocess.run(["git", "commit", "-m", "Adicionar arte Instagram"], check=True)
+          subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = f"https://raw.githubusercontent.com/{repo}/{commit}/instagram/{destino}"
+
+          for tentativa in range(12):
+              r = requests.get(url, timeout=30)
+              if r.ok and r.headers.get("Content-Type", "").startswith("image/"):
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit("Imagem publica indisponivel.")
+
+          oferta["image_url"] = url
+
+          with open("saida/oferta.json", "w", encoding="utf-8") as f:
+              json.dump(oferta, f, ensure_ascii=False, indent=2)
+
+          print("Imagem publica disponivel com sucesso!")
+          PY
