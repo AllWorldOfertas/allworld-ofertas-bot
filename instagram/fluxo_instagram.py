@@ -98,12 +98,13 @@ def obter_foto(link, destino):
 
 # ---------------------------------------------------------------- planilha
 def ler_planilha(nome="AllWorld Ofertas"):
-    from google.colab import auth
+    import os
+    import json
     import gspread
-    from google.auth import default
-    auth.authenticate_user()
-    creds, _ = default()
-    gc = gspread.authorize(creds)
+
+    gc = gspread.service_account_from_dict(
+        json.loads(os.environ["GOOGLE_CREDENTIALS"])
+    )
     try:
         aba = gc.open(nome).sheet1
     except gspread.exceptions.SpreadsheetNotFound:
@@ -175,13 +176,14 @@ def preparar_planilha(nome="All World Ofertas", aba=None):
     As colunas A a D, usadas pelo bot do Telegram, não são alteradas.
     """
     if aba is None:
-        from google.colab import auth
+        import os
+        import json
         import gspread
-        from google.auth import default
-        auth.authenticate_user()
-        creds, _ = default()
-        aba = gspread.authorize(creds).open(nome).sheet1
 
+        gc = gspread.service_account_from_dict(
+            json.loads(os.environ["GOOGLE_CREDENTIALS"])
+        )
+        aba = gc.open(nome).sheet1
     novos = {"E": "Categoria", "F": "Instagram", "G": "Data Instagram"}
     for col, titulo in novos.items():
         atual = aba.acell(f"{col}1").value
