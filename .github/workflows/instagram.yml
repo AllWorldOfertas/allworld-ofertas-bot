@@ -229,3 +229,102 @@ jobs:
 
           print("Planilha atualizada com sucesso!")
           PY
+      - name: Publicar Story no Instagram
+        continue-on-error: true
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import time
+          import shutil
+          import subprocess
+          import requests
+
+          if not os.path.exists("saida/oferta.json"):
+              print("Nenhuma oferta para Story.")
+              raise SystemExit(0)
+
+          with open("saida/oferta.json", encoding="utf-8") as f:
+              oferta = json.load(f)
+
+          os.makedirs("publicadas", exist_ok=True)
+
+          origem = oferta.get("story")
+          if not origem:
+              origem = oferta["feed"].replace("feed_", "story_")
+
+          destino = f"publicadas/story_{os.environ['GITHUB_RUN_ID']}.jpg"
+          shutil.copyfile(origem, destino)
+
+          subprocess.run(["git", "add", "--", destino], check=True)
+          subprocess.run(["git", "commit", "-m", "Adicionar Story Instagram"], check=True)
+          subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          repo = os.environ["GITHUB_REPOSITORY"]
+          url = f"https://raw.githubusercontent.com/{repo}/{commit}/instagram/{destino}"
+
+          for tentativa in range(12):
+              r = requests.get(url, timeout=30)
+              if r.ok and r.headers.get("Content-Type", "").startswith("image/"):
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit("Imagem do Story indisponivel.")
+
+          conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
+          base = "https://graph.facebook.com"
+          headers = {
+              "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
+          }
+
+          def verificar(r):
+              if not r.ok:
+                  erro = r.json().get("error", {})
+                  raise SystemExit(f"Erro Meta: {r.status_code}, codigo {erro.get('code')}")
+              return r.json()
+
+          resultado = verificar(requests.post(
+              f"{base}/{conta}/media",
+              headers=headers,
+              data={
+                  "image_url": url,
+                  "media_type": "STORIES"
+              },
+              timeout=60
+          ))
+
+          criacao = resultado["id"]
+
+          for tentativa in range(24):
+              resultado = verificar(requests.get(
+                  f"{base}/{criacao}",
+                  headers=headers,
+                  params={"fields": "status_code"},
+                  timeout=30
+              ))
+
+              estado = resultado.get("status_code")
+
+              if estado == "FINISHED":
+                  break
+
+              if estado in ("ERROR", "EXPIRED"):
+                  raise SystemExit(f"Erro no Story: {estado}")
+
+              time.sleep(5)
+          else:
+              raise SystemExit("Tempo de processamento excedido.")
+
+          publicacao = verificar(requests.post(
+              f"{base}/{conta}/media_publish",
+              headers=headers,
+              data={"creation_id": criacao},
+              timeout=60
+          ))
+
+          print("Story publicado com sucesso:", publicacao["id"])
+          PY
