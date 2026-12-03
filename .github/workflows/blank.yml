@@ -1,33 +1,25 @@
-
 name: All World Ofertas
-
 on:
   schedule:
     - cron: '*/5 11-23 * * *'
     - cron: '*/5 0-1 * * *'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: all-world-ofertas
   cancel-in-progress: false
-
 jobs:
   publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-
     steps:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
       - name: Instalar bibliotecas
         run: pip install gspread requests
-
       - name: Publicar oferta
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
@@ -51,8 +43,21 @@ jobs:
           token = os.environ["TELEGRAM_TOKEN"]
           canal = "@allworldofertas"
 
-          for i, linha in enumerate(aba.get_all_values()[1:], start=2):
-              link, nome, preco, publicado = (linha + [""] * 4)[:4]
+          dados = aba.get_all_values()
+          colunas = dados[0]
+
+          col_link = colunas.index("Link de afiliado")
+          col_nome = colunas.index("Nome do produto")
+          col_preco = colunas.index("Preço")
+          col_telegram = colunas.index("Telegram")
+
+          for i, linha in enumerate(dados[1:], start=2):
+              linha = linha + [""] * len(colunas)
+
+              link = linha[col_link]
+              nome = linha[col_nome]
+              preco = linha[col_preco]
+              publicado = linha[col_telegram]
 
               if publicado.strip() or not all([link, nome, preco]):
                   continue
@@ -68,7 +73,7 @@ jobs:
                   "Link de afiliado: podemos receber comissão."
               )
 
-              aba.update_cell(i, 4, "ENVIANDO")
+              aba.update_cell(i, col_telegram + 1, "ENVIANDO")
 
               try:
                   resposta = requests.post(
@@ -78,14 +83,14 @@ jobs:
                   )
 
                   if resposta.ok and resposta.json().get("ok"):
-                      aba.update_cell(i, 4, "SIM")
+                      aba.update_cell(i, col_telegram + 1, "SIM")
                       print("Oferta publicada:", nome)
                   else:
-                      aba.update_cell(i, 4, "VERIFICAR")
+                      aba.update_cell(i, col_telegram + 1, "VERIFICAR")
                       raise SystemExit("Confira a publicação no Telegram.")
 
               except Exception:
-                  aba.update_cell(i, 4, "VERIFICAR")
+                  aba.update_cell(i, col_telegram + 1, "VERIFICAR")
                   raise SystemExit("Confira o Telegram antes de repetir.")
 
               break
