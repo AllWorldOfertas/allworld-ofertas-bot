@@ -304,3 +304,59 @@ def testar_carrossel(categoria=None, max_itens=5, nome_planilha="All World Ofert
         f.write(legenda)
     print(f"\nImagens em {pasta_c}/ ({len(arquivos)} arquivos)\n\n----- LEGENDA -----\n{legenda}")
     return {"arquivos": arquivos, "legenda": legenda, "itens": itens, "categoria": categoria}
+def preparar_proxima_oferta(
+    nome_planilha="All World Ofertas",
+    logo="logo.png",
+    pasta="saida"
+):
+    os.makedirs(pasta, exist_ok=True)
+    logo = achar_logo(logo)
+
+    pendentes = linhas_pendentes(
+        ler_planilha(nome_planilha)
+    )
+
+    for produto in pendentes:
+        linha = produto["linha"]
+        nome = produto["Nome do produto"]
+        preco = produto.get("Preço")
+        link = produto["Link de afiliado"]
+
+        if not preco:
+            continue
+
+        foto = obter_foto(
+            link, f"{pasta}/foto_{linha}.jpg"
+        )
+
+        if not foto:
+            continue
+
+        feed = f"{pasta}/feed_{linha}.jpg"
+        story = f"{pasta}/story_{linha}.jpg"
+
+        gerar_post_individual(
+            nome, preco, foto, feed, logo
+        )
+
+        gerar_story(
+            nome, preco, foto, story, logo
+        )
+
+        legenda = montar_legenda_individual(
+            nome, preco, link
+        )
+
+        print(f"Oferta preparada: {nome}")
+
+        return {
+            "linha": linha,
+            "nome": nome,
+            "link": link,
+            "feed": feed,
+            "story": story,
+            "legenda": legenda
+        }
+
+    print("Nenhuma oferta disponivel.")
+    return None
