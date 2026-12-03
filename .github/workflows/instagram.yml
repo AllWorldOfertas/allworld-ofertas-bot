@@ -59,3 +59,65 @@ jobs:
           name: artes-instagram
           path: instagram/saida/
           if-no-files-found: error
+      - name: Testar publicacao no Instagram
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+          import time
+
+          token = os.environ["INSTAGRAM_TOKEN"]
+          conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
+          base = "https://graph.facebook.com"
+          imagem = "https://raw.githubusercontent.com/AllWorldOfertas/allworld-ofertas-bot/main/feed_2.jpg"
+
+          headers = {"Authorization": "Bearer " + token}
+
+          def verificar(r):
+              if not r.ok:
+                  print("Erro:", r.status_code, r.json())
+                  raise SystemExit(1)
+              return r.json()
+
+          r = requests.post(
+              f"{base}/{conta}/media",
+              headers=headers,
+              data={
+                  "image_url": imagem,
+                  "caption": "Teste de publicação All World Ofertas. Publicidade de afiliado."
+              },
+              timeout=60
+          )
+
+          criacao = verificar(r)["id"]
+          print("Imagem recebida pela Meta!")
+
+          for tentativa in range(12):
+              r = requests.get(
+                  f"{base}/{criacao}",
+                  headers=headers,
+                  params={"fields": "status_code"},
+                  timeout=30
+              )
+              status = verificar(r)["status_code"]
+              if status == "FINISHED":
+                  break
+              if status in ("ERROR", "EXPIRED"):
+                  raise SystemExit(status)
+              time.sleep(5)
+          else:
+              raise SystemExit("Imagem ainda em processamento")
+
+          r = requests.post(
+              f"{base}/{conta}/media_publish",
+              headers=headers,
+              data={"creation_id": criacao},
+              timeout=60
+          )
+
+          verificar(r)
+          print("Publicado com sucesso no Instagram!")
+          PY
