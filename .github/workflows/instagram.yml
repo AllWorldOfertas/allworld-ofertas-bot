@@ -23,6 +23,29 @@ jobs:
       - name: Instalar dependencias
         run: pip install requests pillow gspread google-auth
 
+      - name: Testar conexao Instagram
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          r = requests.get(
+              "https://graph.facebook.com/me",
+              headers={"Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]},
+              params={"fields": "id,name"},
+              timeout=30
+          )
+
+          if r.ok:
+              print("Token aceito pela Meta!")
+              print(r.json())
+          else:
+              print("Falha na autenticacao:", r.status_code)
+              raise SystemExit(1)
+          PY
+
       - name: Gerar artes do Instagram
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
