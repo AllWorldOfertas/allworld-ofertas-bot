@@ -26,15 +26,16 @@ jobs:
       - name: Testar conexao Instagram
         env:
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
         run: |
           python - <<'PY'
           import os
           import requests
 
           r = requests.get(
-              "https://graph.facebook.com/me",
+              "https://graph.facebook.com/" + os.environ["INSTAGRAM_ACCOUNT_ID"],
               headers={"Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]},
-              params={"fields": "id,name"},
+              params={"fields": "id,username"},
               timeout=30
           )
 
