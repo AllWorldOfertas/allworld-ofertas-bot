@@ -2,6 +2,8 @@ name: Instagram - Teste de artes
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 12,16,22 * * *'
   
 permissions:
   contents: write
