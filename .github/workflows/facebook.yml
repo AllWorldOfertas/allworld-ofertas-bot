@@ -1,0 +1,39 @@
+
+name: Facebook - All World Ofertas
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: facebook-publicacao
+  cancel-in-progress: false
+
+jobs:
+  publicar-facebook:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: instagram
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: pip install requests pillow gspread google-auth
+
+      - name: Publicar oferta no Facebook
+        env:
+          FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+        run: python fluxo_facebook.py
