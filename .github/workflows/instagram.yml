@@ -1,0 +1,37 @@
+name: Instagram - Teste de artes
+
+on:
+  workflow_dispatch:
+
+jobs:
+  gerar-artes:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: instagram
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: pip install requests pillow gspread google-auth
+
+      - name: Gerar artes do Instagram
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+        run: |
+          python -c "from fluxo_instagram import testar_planilha; testar_planilha(limite=3, nome_planilha='All World Ofertas')"
+
+      - name: Salvar artes geradas
+        uses: actions/upload-artifact@v4
+        with:
+          name: artes-instagram
+          path: instagram/saida/
+          if-no-files-found: error
