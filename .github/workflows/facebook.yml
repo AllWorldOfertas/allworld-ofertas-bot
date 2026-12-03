@@ -4,7 +4,7 @@ name: Facebook - All World Ofertas
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 13,17,23 * * *'
+    - cron: '0 13,17,20 * * *'
 
 permissions:
   contents: read
