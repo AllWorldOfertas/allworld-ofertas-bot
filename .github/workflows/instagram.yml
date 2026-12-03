@@ -121,3 +121,109 @@ jobs:
 
           print("Imagem publica disponivel com sucesso!")
           PY
+      - name: Publicar oferta no Instagram
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import time
+          import requests
+          import gspread
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          if not os.path.exists("saida/oferta.json"):
+              print("Nenhuma oferta pendente.")
+              raise SystemExit(0)
+
+          with open("saida/oferta.json", encoding="utf-8") as f:
+              oferta = json.load(f)
+
+          gc = gspread.service_account_from_dict(
+              json.loads(os.environ["GOOGLE_CREDENTIALS"])
+          )
+          aba = gc.open("All World Ofertas").sheet1
+
+          linha = int(oferta["linha"])
+          colunas = aba.row_values(1)
+          col_status = colunas.index("Instagram") + 1
+          col_data = colunas.index("Data Instagram") + 1
+          col_link = colunas.index("Link de afiliado") + 1
+
+          if aba.cell(linha, col_link).value != oferta["link"]:
+              raise SystemExit("A linha da oferta mudou.")
+
+          status = aba.cell(linha, col_status).value or ""
+          if status.strip().lower() == "postado":
+              print("Oferta ja publicada.")
+              raise SystemExit(0)
+
+          if status.strip().lower() == "publicando":
+              raise SystemExit("Verifique a publicacao anterior.")
+
+          conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
+          base = "https://graph.facebook.com"
+          headers = {
+              "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
+          }
+
+          def verificar(r):
+              if not r.ok:
+                  print("Erro da Meta:", r.status_code, r.json())
+                  raise SystemExit(1)
+              return r.json()
+
+          criacao = verificar(requests.post(
+              f"{base}/{conta}/media",
+              headers=headers,
+              data={
+                  "image_url": oferta["image_url"],
+                  "caption": oferta["legenda"]
+              },
+              timeout=60
+          ))["id"]
+
+          for tentativa in range(20):
+              resultado = verificar(requests.get(
+                  f"{base}/{criacao}",
+                  headers=headers,
+                  params={"fields": "status_code"},
+                  timeout=30
+              ))
+
+              estado = resultado.get("status_code")
+
+              if estado == "FINISHED":
+                  break
+
+              if estado in ("ERROR", "EXPIRED"):
+                  raise SystemExit(f"Erro na imagem: {estado}")
+
+              time.sleep(5)
+          else:
+              raise SystemExit("Tempo de processamento excedido.")
+
+          aba.update_cell(linha, col_status, "Publicando")
+
+          publicacao = verificar(requests.post(
+              f"{base}/{conta}/media_publish",
+              headers=headers,
+              data={"creation_id": criacao},
+              timeout=60
+          ))
+
+          print("Publicacao realizada:", publicacao["id"])
+
+          data = datetime.now(
+              ZoneInfo("America/Sao_Paulo")
+          ).strftime("%d/%m/%Y %H:%M")
+
+          aba.update_cell(linha, col_data, data)
+          aba.update_cell(linha, col_status, "Postado")
+
+          print("Planilha atualizada com sucesso!")
+          PY
