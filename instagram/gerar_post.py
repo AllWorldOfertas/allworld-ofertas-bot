@@ -205,48 +205,83 @@ def gerar_capa_carrossel(titulo, subtitulo, saida, logo):
     W, H = 1080, 1350
     img = Image.new("RGB", (W, H), VERDE)
     d = ImageDraw.Draw(img)
-    lg = logo_redonda(logo, 300)
-    img.paste(lg, ((W - 300) // 2, 150), lg)
-    f_t = fonte(88)
-    linhas = quebrar_texto(d, titulo.upper(), f_t, W - 140, 3)
-    y = 560
-    for ln in linhas:
-        d.text((W // 2, y), ln, font=f_t, fill=BRANCO, anchor="ma")
-        y += 108
-    f_s = fonte(38)
-    meia = d.textlength(subtitulo, font=f_s) / 2 + 44
-    d.rounded_rectangle((W // 2 - meia, y + 30, W // 2 + meia, y + 120), radius=45, fill=CREME)
-    d.text((W // 2, y + 75), subtitulo, font=f_s, fill=VERDE, anchor="mm")
-    f_d = fonte(34, False)
-    larg = d.textlength("DESLIZE", font=f_d) + 24 + 44
-    x0 = (W - larg) / 2
-    d.text((x0, H - 90), "DESLIZE", font=f_d, fill=(205, 220, 208), anchor="lm")
-    seta(d, x0 + d.textlength("DESLIZE", font=f_d) + 24, H - 90, 44, (205, 220, 208), 5)
+
+    lg = logo_redonda(logo, 280)
+    img.paste(lg, ((W - 280) // 2, 130), lg)
+
+    d.text((W // 2, 510), "ACHADINHOS",
+           font=fonte(76), fill=BRANCO, anchor="mm")
+
+    d.text((W // 2, 610), "NO MERCADO LIVRE",
+           font=fonte(52), fill=CREME, anchor="mm")
+
+    categoria = titulo.strip()
+    if categoria.lower().startswith("ofertas em "):
+        categoria = categoria[11:]
+
+    d.rounded_rectangle(
+        (60, 730, W - 60, 1030),
+        radius=45, fill=CREME
+    )
+
+    f_cat = fonte(64)
+    linhas = quebrar_texto(
+        d, categoria.upper(), f_cat, W - 200, 3
+    )
+
+    y = 880 - (len(linhas) - 1) * 40
+
+    for linha in linhas:
+        d.text((W // 2, y), linha,
+               font=f_cat, fill=VERDE, anchor="mm")
+        y += 80
+
+    d.text((W // 2, 1160), "CONFIRA AS OFERTAS",
+           font=fonte(36), fill=BRANCO, anchor="mm")
+
+    d.text((W // 2 - 30, 1250), "DESLIZE",
+           font=fonte(34), fill=CREME, anchor="mm")
+
+    seta(d, W // 2 + 100, 1250, 44, CREME, 5)
+
     img.save(saida, quality=95)
     return saida
 
 
-def gerar_slide_final(saida, logo, chamada="VEJA TODAS AS OFERTAS"):
-    """Último slide do carrossel: chamada para o link da bio."""
+def gerar_slide_final(saida, logo, chamada="SIGA NOSSA PÁGINA"):
     W, H = 1080, 1350
     img = Image.new("RGB", (W, H), VERDE)
     d = ImageDraw.Draw(img)
+
     lg = logo_redonda(logo, 260)
-    img.paste(lg, ((W - 260) // 2, 230), lg)
-    f_t = fonte(78)
-    linhas = quebrar_texto(d, chamada, f_t, W - 140, 3)
-    y = 600
-    for ln in linhas:
-        d.text((W // 2, y), ln, font=f_t, fill=BRANCO, anchor="ma")
-        y += 96
-    d.rounded_rectangle((W // 2 - 300, y + 40, W // 2 + 300, y + 140), radius=50, fill=CREME)
-    f_b = fonte(42)
-    larg = d.textlength("LINK NA BIO", font=f_b) + 24 + 44
-    x0 = W / 2 - larg / 2
-    d.text((x0, y + 90), "LINK NA BIO", font=f_b, fill=VERDE, anchor="lm")
-    seta(d, x0 + d.textlength("LINK NA BIO", font=f_b) + 24, y + 90, 44, VERDE)
-    d.text((W // 2, H - 80), "Preço sujeito a alteração  •  Link de afiliado Mercado Livre",
-           font=fonte(22, False), fill=(205, 220, 208), anchor="mm")
+    img.paste(lg, ((W - 260) // 2, 180), lg)
+
+    d.text((W // 2, 530), chamada,
+           font=fonte(68), fill=BRANCO, anchor="mm")
+
+    textos = [
+        "Fique por dentro das",
+        "promoções e ofertas",
+        "do Mercado Livre!"
+    ]
+
+    y = 660
+    for texto in textos:
+        d.text((W // 2, y), texto,
+               font=fonte(48), fill=CREME, anchor="mm")
+        y += 65
+
+    d.rounded_rectangle(
+        (180, 950, 900, 1070),
+        radius=60, fill=CREME
+    )
+
+    d.text((W // 2, 1010), "SIGA A ALL WORLD OFERTAS",
+           font=fonte(36), fill=VERDE, anchor="mm")
+
+    d.text((W // 2, 1190), "Confira os produtos no link da bio",
+           font=fonte(30, False), fill=BRANCO, anchor="mm")
+
     img.save(saida, quality=95)
     return saida
 
