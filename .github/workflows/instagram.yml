@@ -1,6 +1,8 @@
 name: Instagram - Carrossel de ofertas
 
 on:
+  schedule:
+    - cron: '0 12,17,22 * * *'
   workflow_dispatch:
     inputs:
       publicar:
@@ -96,7 +98,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Disponibilizar imagens publicas
-        if: ${{ inputs.publicar }}
+        if: ${{ github.event_name == 'schedule' || inputs.publicar }}
         run: |
           python - <<'PY'
           import os
@@ -193,7 +195,7 @@ jobs:
           PY
 
       - name: Publicar carrossel no Instagram
-        if: ${{ inputs.publicar }}
+        if: ${{ github.event_name == 'schedule' || inputs.publicar }}
         env:
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
