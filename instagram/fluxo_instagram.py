@@ -170,11 +170,8 @@ def _lista_suspensa(aba, coluna_idx, valores, linhas=1000):
 
 
 def preparar_planilha(nome="All World Ofertas", aba=None):
-    """Cria as colunas do Instagram e as listas suspensas.
+    """Configura as listas suspensas pelos nomes dos cabeçalhos."""
 
-    Mexe SOMENTE nas colunas E, F e G (Categoria, Instagram, Data Instagram).
-    As colunas A a D, usadas pelo bot do Telegram, não são alteradas.
-    """
     if aba is None:
         import os
         import json
@@ -184,19 +181,34 @@ def preparar_planilha(nome="All World Ofertas", aba=None):
             json.loads(os.environ["GOOGLE_CREDENTIALS"])
         )
         aba = gc.open(nome).sheet1
-    novos = {"E": "Categoria", "F": "Instagram", "G": "Data Instagram"}
-    for col, titulo in novos.items():
-        atual = aba.acell(f"{col}1").value
-        if not atual:
-            aba.update(range_name=f"{col}1", values=[[titulo]])
-            print(f"Coluna {col}: criada ({titulo})")
-        elif atual != titulo:
-            print(f"Coluna {col}: já tem '{atual}'. Deixei como está.")
-    aba.spreadsheet.batch_update({"requests": [
-        _lista_suspensa(aba, 4, CATEGORIAS),
-        _lista_suspensa(aba, 5, STATUS_INSTAGRAM),
-    ]})
-    print("Listas suspensas criadas em Categoria (E) e Instagram (F).")
+
+    colunas = aba.row_values(1)
+
+    obrigatorias = ["Categoria", "Instagram", "Data Instagram"]
+
+    for titulo in obrigatorias:
+        if colunas.count(titulo) != 1:
+            raise SystemExit(
+                f"Cabeçalho ausente ou duplicado: {titulo}"
+            )
+
+    col_categoria = colunas.index("Categoria")
+    col_instagram = colunas.index("Instagram")
+
+    aba.spreadsheet.batch_update({
+        "requests": [
+            _lista_suspensa(
+                aba, col_categoria, CATEGORIAS,
+                linhas=aba.row_count
+            ),
+            _lista_suspensa(
+                aba, col_instagram, STATUS_INSTAGRAM,
+                linhas=aba.row_count
+            ),
+        ]
+    })
+
+    print("Listas suspensas configuradas com sucesso!")
 
 
 # ------------------------------------------------- carrossel por categoria + legenda
