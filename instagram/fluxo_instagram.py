@@ -284,38 +284,107 @@ def montar_legenda_individual(nome, preco, link, incluir_link=True):
     return "\n".join(linhas)[:LIMITE_LEGENDA]
 
 
-def testar_carrossel(categoria=None, max_itens=5, nome_planilha="All World Ofertas",
-                     logo="logo.png", pasta="saida"):
-    """Monta um carrossel (imagens + legenda) com produtos pendentes de uma categoria.
-
-    Não publica nada e não altera a planilha.
-    """
+def testar_carrossel(
+    categoria=None,
+    max_itens=8,
+    nome_planilha="All World Ofertas",
+    logo="logo.png",
+    pasta="saida"
+):
+    os.makedirs(pasta, exist_ok=True)
     logo = achar_logo(logo)
-    pend = linhas_pendentes(ler_planilha(nome_planilha))
-    categoria = categoria or escolher_categoria(pend)
+
+    pend = [
+        p for p in linhas_pendentes(
+            ler_planilha(nome_planilha)
+        )
+        if p.get("Preço")
+        and str(p.get("Instagram", "")).strip().lower()
+        in ("", "pendente")
+    ]
+
+    categoria = categoria or escolher_categoria(
+        pend, minimo=8
+    )
+
     if not categoria:
-        print("Nenhuma categoria tem pelo menos 3 produtos pendentes. "
-              "Preencha mais categorias na planilha ou passe testar_carrossel(categoria='...').")
+        print("Aguardando 8 produtos da mesma categoria.")
         return None
-    escolhidos = [p for p in pend if str(p.get("Categoria", "")).strip() == categoria][:max_itens]
-    print(f"Categoria: {categoria}  |  produtos: {len(escolhidos)}")
+
+    escolhidos = [
+        p for p in pend
+        if str(p.get("Categoria", "")).strip() == categoria
+    ]
+
     itens = []
+    links_usados = set()
+
     for p in escolhidos:
-        print(f"\nLinha {p['linha']}: {p['Nome do produto']}")
-        foto = obter_foto(p["Link de afiliado"], f"{pasta}/foto_{p['linha']}.jpg")
-        if foto:
-            itens.append({"nome": p["Nome do produto"], "preco": p["Preço"], "foto": foto,
-                          "link": p["Link de afiliado"], "linha": p["linha"]})
-    if len(itens) < 2:
-        print("Poucos produtos com foto para montar o carrossel.")
+        link = p["Link de afiliado"]
+
+        if link in links_usados:
+            continue
+
+        try:
+            foto = obter_foto(
+                link,
+                f"{pasta}/foto_{p['linha']}.jpg"
+            )
+        except (requests.RequestException, OSError):
+            continue
+
+        if not foto:
+            continue
+
+        itens.append({
+            "nome": p["Nome do produto"],
+            "preco": p["Preço"],
+            "foto": foto,
+            "link": link,
+            "linha": p["linha"]
+        })
+
+        links_usados.add(link)
+
+        if len(itens) == 8:
+            break
+
+    if len(itens) != 8:
+        print("Aguardando 8 produtos com fotos.")
         return None
-    pasta_c = f"{pasta}/carrossel_{_sem_acento(categoria).lower().replace(' ', '_').replace(',', '')}"
-    arquivos = gerar_carrossel(itens, f"Ofertas em {categoria}", "SELEÇÃO DO DIA", pasta_c, logo)
-    legenda = montar_legenda_carrossel(categoria, itens)
-    with open(f"{pasta_c}/legenda.txt", "w", encoding="utf-8") as f:
+
+    pasta_c = f"{pasta}/carrossel"
+
+    arquivos = gerar_carrossel(
+        itens,
+        f"Ofertas em {categoria}",
+        "SELEÇÃO DO DIA",
+        pasta_c,
+        logo
+    )
+
+    if len(arquivos) != 10:
+        raise RuntimeError("Carrossel incompleto.")
+
+    legenda = montar_legenda_carrossel(
+        categoria, itens
+    )
+
+    with open(
+        f"{pasta_c}/legenda.txt",
+        "w",
+        encoding="utf-8"
+    ) as f:
         f.write(legenda)
-    print(f"\nImagens em {pasta_c}/ ({len(arquivos)} arquivos)\n\n----- LEGENDA -----\n{legenda}")
-    return {"arquivos": arquivos, "legenda": legenda, "itens": itens, "categoria": categoria}
+
+    print(f"Carrossel de {categoria} gerado com sucesso!")
+
+    return {
+        "arquivos": arquivos,
+        "legenda": legenda,
+        "itens": itens,
+        "categoria": categoria
+    }
 def preparar_proxima_oferta(
     nome_planilha="All World Ofertas",
     logo="logo.png",
