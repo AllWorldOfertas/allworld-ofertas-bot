@@ -1,14 +1,22 @@
-name: Instagram - Teste de artes
+name: Instagram - Carrossel de ofertas
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 12,16,20 * * *'
-  
+    inputs:
+      publicar:
+        description: "Publicar no Instagram (somente com preços conferidos)"
+        type: boolean
+        default: false
+
 permissions:
   contents: write
+
+concurrency:
+  group: instagram-carrossel
+  cancel-in-progress: false
+
 jobs:
-  gerar-artes:
+  publicar-carrossel:
     runs-on: ubuntu-latest
 
     defaults:
@@ -38,92 +46,154 @@ jobs:
 
           r = requests.get(
               "https://graph.facebook.com/" + os.environ["INSTAGRAM_ACCOUNT_ID"],
-              headers={"Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]},
+              headers={
+                  "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
+              },
               params={"fields": "id,username"},
               timeout=30
           )
 
-          if r.ok:
-              print("Token aceito pela Meta!")
-              print(r.json())
-          else:
-              print("Falha na autenticacao:", r.status_code)
-              raise SystemExit(1)
+          if not r.ok:
+              raise SystemExit(f"Falha na autenticacao: {r.status_code}")
+
+          print("Conexao com Instagram confirmada!")
           PY
 
-      - name: Preparar proxima oferta
+      - name: Preparar carrossel
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
         run: |
           python - <<'PY'
+          import os
           import json
-          from fluxo_instagram import preparar_proxima_oferta
+          from fluxo_instagram import testar_carrossel
 
-          oferta = preparar_proxima_oferta()
+          os.makedirs("saida", exist_ok=True)
 
-          if oferta:
-              with open("saida/oferta.json", "w", encoding="utf-8") as f:
-                  json.dump(oferta, f, ensure_ascii=False, indent=2)
+          carrossel = testar_carrossel(max_itens=8)
 
-              print("Oferta preparada com sucesso!")
-          else:
-              print("Nenhuma oferta pendente.")
+          if not carrossel:
+              print("Aguardando oito produtos validos da mesma categoria.")
+              raise SystemExit(0)
+
+          if len(carrossel["arquivos"]) != 10:
+              raise SystemExit("Carrossel incompleto.")
+
+          if len(carrossel["itens"]) != 8:
+              raise SystemExit("Quantidade incorreta de produtos.")
+
+          with open("saida/carrossel.json", "w", encoding="utf-8") as f:
+              json.dump(carrossel, f, ensure_ascii=False, indent=2)
+
+          print("Carrossel preparado com sucesso!")
           PY
 
       - name: Salvar artes geradas
         uses: actions/upload-artifact@v4
         with:
-          name: artes-instagram
+          name: carrossel-instagram
           path: instagram/saida/
           if-no-files-found: warn
-      - name: Disponibilizar imagem publica
+
+      - name: Disponibilizar imagens publicas
+        if: ${{ inputs.publicar }}
         run: |
           python - <<'PY'
-          import json
           import os
+          import json
           import shutil
           import subprocess
           import requests
           import time
 
-          if not os.path.exists("saida/oferta.json"):
-              print("Nenhuma oferta para publicar.")
+          caminho = "saida/carrossel.json"
+
+          if not os.path.exists(caminho):
               raise SystemExit(0)
 
-          with open("saida/oferta.json", encoding="utf-8") as f:
-              oferta = json.load(f)
+          with open(caminho, encoding="utf-8") as f:
+              carrossel = json.load(f)
 
-          os.makedirs("publicadas", exist_ok=True)
+          pasta = (
+              "publicadas/carrossel_"
+              + os.environ["GITHUB_RUN_ID"]
+              + "_"
+              + os.environ["GITHUB_RUN_ATTEMPT"]
+          )
 
-          destino = f"publicadas/feed_{os.environ['GITHUB_RUN_ID']}.jpg"
-          shutil.copyfile(oferta["feed"], destino)
+          os.makedirs(pasta, exist_ok=True)
 
-          subprocess.run(["git", "config", "user.name", "All World Bot"], check=True)
-          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-          subprocess.run(["git", "add", "--", destino], check=True)
-          subprocess.run(["git", "commit", "-m", "Adicionar arte Instagram"], check=True)
-          subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+          destinos = []
 
-          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          for numero, arquivo in enumerate(carrossel["arquivos"], start=1):
+              destino = f"{pasta}/slide_{numero:02d}.jpg"
+              shutil.copyfile(arquivo, destino)
+              destinos.append(destino)
+
+          subprocess.run(
+              ["git", "config", "user.name", "All World Bot"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "config", "user.email",
+               "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "add", "--", pasta],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "commit", "-m", "Adicionar carrossel Instagram"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "push", "origin", "HEAD:main"],
+              check=True
+          )
+
+          commit = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"],
+              text=True
+          ).strip()
+
           repo = os.environ["GITHUB_REPOSITORY"]
-          url = f"https://raw.githubusercontent.com/{repo}/{commit}/instagram/{destino}"
+          urls = []
 
-          for tentativa in range(12):
-              r = requests.get(url, timeout=30)
-              if r.ok and r.headers.get("Content-Type", "").startswith("image/"):
-                  break
-              time.sleep(5)
-          else:
-              raise SystemExit("Imagem publica indisponivel.")
+          for destino in destinos:
+              url = (
+                  f"https://raw.githubusercontent.com/"
+                  f"{repo}/{commit}/instagram/{destino}"
+              )
 
-          oferta["image_url"] = url
+              for tentativa in range(12):
+                  r = requests.get(url, timeout=30)
 
-          with open("saida/oferta.json", "w", encoding="utf-8") as f:
-              json.dump(oferta, f, ensure_ascii=False, indent=2)
+                  if r.ok and r.headers.get(
+                      "Content-Type", ""
+                  ).startswith("image/"):
+                      break
 
-          print("Imagem publica disponivel com sucesso!")
+                  time.sleep(5)
+              else:
+                  raise SystemExit("Imagem publica indisponivel.")
+
+              urls.append(url)
+
+          carrossel["image_urls"] = urls
+
+          with open(caminho, "w", encoding="utf-8") as f:
+              json.dump(carrossel, f, ensure_ascii=False, indent=2)
+
+          print("Dez imagens publicas disponiveis!")
           PY
-      - name: Publicar oferta no Instagram
+
+      - name: Publicar carrossel no Instagram
+        if: ${{ inputs.publicar }}
         env:
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
@@ -138,145 +208,72 @@ jobs:
           from datetime import datetime
           from zoneinfo import ZoneInfo
 
-          if not os.path.exists("saida/oferta.json"):
-              print("Nenhuma oferta pendente.")
+          caminho = "saida/carrossel.json"
+
+          if not os.path.exists(caminho):
+              print("Nenhum carrossel pendente.")
               raise SystemExit(0)
 
-          with open("saida/oferta.json", encoding="utf-8") as f:
-              oferta = json.load(f)
+          with open(caminho, encoding="utf-8") as f:
+              carrossel = json.load(f)
+
+          itens = carrossel["itens"]
+          urls = carrossel["image_urls"]
+
+          if len(itens) != 8 or len(urls) != 10:
+              raise SystemExit("Carrossel incompleto.")
 
           gc = gspread.service_account_from_dict(
               json.loads(os.environ["GOOGLE_CREDENTIALS"])
           )
+
           aba = gc.open("All World Ofertas").sheet1
 
-          linha = int(oferta["linha"])
           colunas = aba.row_values(1)
+
           col_status = colunas.index("Instagram") + 1
           col_data = colunas.index("Data Instagram") + 1
           col_link = colunas.index("Link de afiliado") + 1
+          col_categoria = colunas.index("Categoria") + 1
+          col_preco = colunas.index("Preço") + 1
 
-          if aba.cell(linha, col_link).value != oferta["link"]:
-              raise SystemExit("A linha da oferta mudou.")
+          def conferir_planilha():
+              registros = aba.get_all_records()
 
-          status = aba.cell(linha, col_status).value or ""
-          if status.strip().lower() == "postado":
-              print("Oferta ja publicada.")
-              raise SystemExit(0)
+              for item in itens:
+                  linha = int(item["linha"])
 
-          if status.strip().lower() == "publicando":
-              raise SystemExit("Verifique a publicacao anterior.")
+                  if linha - 2 >= len(registros):
+                      raise SystemExit("Linha removida da planilha.")
 
-          conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
-          base = "https://graph.facebook.com"
-          headers = {
-              "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
-          }
+                  registro = registros[linha - 2]
 
-          def verificar(r):
-              if not r.ok:
-                  print("Erro da Meta:", r.status_code, r.json())
-                  raise SystemExit(1)
-              return r.json()
+                  if registro["Link de afiliado"] != item["link"]:
+                      raise SystemExit("Uma linha da planilha mudou.")
 
-          criacao = verificar(requests.post(
-              f"{base}/{conta}/media",
-              headers=headers,
-              data={
-                  "image_url": oferta["image_url"],
-                  "caption": oferta["legenda"]
-              },
-              timeout=60
-          ))["id"]
+                  if str(registro["Categoria"]).strip() != carrossel["categoria"]:
+                      raise SystemExit("Categoria alterada.")
 
-          for tentativa in range(20):
-              resultado = verificar(requests.get(
-                  f"{base}/{criacao}",
-                  headers=headers,
-                  params={"fields": "status_code"},
-                  timeout=30
-              ))
+                  if registro["Preço"] != item["preco"]:
+                      raise SystemExit("Preco alterado. Gere novamente.")
 
-              estado = resultado.get("status_code")
+                  if registro["Nome do produto"] != item["nome"]:
+                      raise SystemExit("Nome do produto alterado.")
 
-              if estado == "FINISHED":
-                  break
+                  status = str(
+                      registro.get("Instagram", "")
+                  ).strip().lower()
 
-              if estado in ("ERROR", "EXPIRED"):
-                  raise SystemExit(f"Erro na imagem: {estado}")
+                  if status not in ("", "pendente"):
+                      raise SystemExit(
+                          f"Linha {linha} nao esta pendente."
+                      )
 
-              time.sleep(5)
-          else:
-              raise SystemExit("Tempo de processamento excedido.")
-
-          aba.update_cell(linha, col_status, "Publicando")
-
-          publicacao = verificar(requests.post(
-              f"{base}/{conta}/media_publish",
-              headers=headers,
-              data={"creation_id": criacao},
-              timeout=60
-          ))
-
-          print("Publicacao realizada:", publicacao["id"])
-
-          data = datetime.now(
-              ZoneInfo("America/Sao_Paulo")
-          ).strftime("%d/%m/%Y %H:%M")
-
-          aba.update_cell(linha, col_data, data)
-          aba.update_cell(linha, col_status, "Postado")
-
-          print("Planilha atualizada com sucesso!")
-          PY
-      - name: Publicar Story no Instagram
-        continue-on-error: true
-        env:
-          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
-          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
-        run: |
-          python - <<'PY'
-          import os
-          import json
-          import time
-          import shutil
-          import subprocess
-          import requests
-
-          if not os.path.exists("saida/oferta.json"):
-              print("Nenhuma oferta para Story.")
-              raise SystemExit(0)
-
-          with open("saida/oferta.json", encoding="utf-8") as f:
-              oferta = json.load(f)
-
-          os.makedirs("publicadas", exist_ok=True)
-
-          origem = oferta.get("story")
-          if not origem:
-              origem = oferta["feed"].replace("feed_", "story_")
-
-          destino = f"publicadas/story_{os.environ['GITHUB_RUN_ID']}.jpg"
-          shutil.copyfile(origem, destino)
-
-          subprocess.run(["git", "add", "--", destino], check=True)
-          subprocess.run(["git", "commit", "-m", "Adicionar Story Instagram"], check=True)
-          subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
-
-          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          repo = os.environ["GITHUB_REPOSITORY"]
-          url = f"https://raw.githubusercontent.com/{repo}/{commit}/instagram/{destino}"
-
-          for tentativa in range(12):
-              r = requests.get(url, timeout=30)
-              if r.ok and r.headers.get("Content-Type", "").startswith("image/"):
-                  break
-              time.sleep(5)
-          else:
-              raise SystemExit("Imagem do Story indisponivel.")
+          conferir_planilha()
 
           conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
           base = "https://graph.facebook.com"
+
           headers = {
               "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
           }
@@ -284,40 +281,89 @@ jobs:
           def verificar(r):
               if not r.ok:
                   erro = r.json().get("error", {})
-                  raise SystemExit(f"Erro Meta: {r.status_code}, codigo {erro.get('code')}")
+
+                  raise SystemExit(
+                      f"Erro Meta: {r.status_code}, "
+                      f"codigo {erro.get('code')}, "
+                      f"subcodigo {erro.get('error_subcode')}"
+                  )
+
               return r.json()
+
+          def aguardar(container_id):
+              for tentativa in range(30):
+                  resultado = verificar(requests.get(
+                      f"{base}/{container_id}",
+                      headers=headers,
+                      params={"fields": "status_code"},
+                      timeout=30
+                  ))
+
+                  estado = resultado.get("status_code")
+
+                  if estado == "FINISHED":
+                      return
+
+                  if estado in ("ERROR", "EXPIRED"):
+                      raise SystemExit(
+                          f"Erro no processamento: {estado}"
+                      )
+
+                  time.sleep(5)
+
+              raise SystemExit("Tempo de processamento excedido.")
+
+          filhos = []
+
+          for numero, url in enumerate(urls, start=1):
+              resultado = verificar(requests.post(
+                  f"{base}/{conta}/media",
+                  headers=headers,
+                  data={
+                      "image_url": url,
+                      "is_carousel_item": "true"
+                  },
+                  timeout=60
+              ))
+
+              filho = resultado["id"]
+
+              aguardar(filho)
+
+              filhos.append(filho)
+
+              print(f"Slide {numero}/10 preparado.")
 
           resultado = verificar(requests.post(
               f"{base}/{conta}/media",
               headers=headers,
               data={
-                  "image_url": url,
-                  "media_type": "STORIES"
+                  "media_type": "CAROUSEL",
+                  "children": ",".join(filhos),
+                  "caption": carrossel["legenda"]
               },
               timeout=60
           ))
 
           criacao = resultado["id"]
 
-          for tentativa in range(24):
-              resultado = verificar(requests.get(
-                  f"{base}/{criacao}",
-                  headers=headers,
-                  params={"fields": "status_code"},
-                  timeout=30
-              ))
+          aguardar(criacao)
 
-              estado = resultado.get("status_code")
+          conferir_planilha()
 
-              if estado == "FINISHED":
-                  break
+          def atualizar_celulas(celulas):
+              aba.update_cells(celulas, value_input_option="RAW")
 
-              if estado in ("ERROR", "EXPIRED"):
-                  raise SystemExit(f"Erro no Story: {estado}")
+          bloqueio = []
 
-              time.sleep(5)
-          else:
-              raise SystemExit("Tempo de processamento excedido.")
+          for item in itens:
+              linha = int(item["linha"])
+
+              bloqueio.append(
+                  gspread.Cell(linha, col_status, "Publicando")
+              )
+
+          atualizar_celulas(bloqueio)
 
           publicacao = verificar(requests.post(
               f"{base}/{conta}/media_publish",
@@ -326,5 +372,33 @@ jobs:
               timeout=60
           ))
 
-          print("Story publicado com sucesso:", publicacao["id"])
+          print("Carrossel publicado:", publicacao["id"])
+
+          data = datetime.now(
+              ZoneInfo("America/Sao_Paulo")
+          ).strftime("%d/%m/%Y %H:%M")
+
+          atualizacoes = []
+
+          for item in itens:
+              linha = int(item["linha"])
+
+              if aba.cell(linha, col_link).value != item["link"]:
+                  raise SystemExit(
+                      "Carrossel publicado, mas a planilha mudou. "
+                      "Confira os status manualmente."
+                  )
+
+              atualizacoes.append(
+                  gspread.Cell(linha, col_data, data)
+              )
+
+              atualizacoes.append(
+                  gspread.Cell(linha, col_status, "Postado")
+              )
+
+          atualizar_celulas(atualizacoes)
+
+          print("Oito produtos atualizados na planilha!")
           PY
+          
