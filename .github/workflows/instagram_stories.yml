@@ -1,6 +1,8 @@
 name: Instagram - Stories de ofertas
 
 on:
+  schedule:
+    - cron: '15 11-23,0-1 * * *'
   workflow_dispatch:
     inputs:
       publicar:
@@ -8,7 +10,7 @@ on:
         type: boolean
         default: false
       linha:
-        description: "Linha do produto (obrigatória para publicar)"
+        description: "Linha do produto (obrigatória para publicação manual)"
         type: string
         default: ""
 
@@ -21,6 +23,7 @@ concurrency:
 
 jobs:
   publicar-story:
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
 
     defaults:
@@ -132,7 +135,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Disponibilizar imagem publica
-        if: ${{ inputs.publicar }}
+        if: ${{ github.event_name == 'schedule' || inputs.publicar }}
         run: |
           python - <<'PY'
           import os
@@ -220,7 +223,7 @@ jobs:
           PY
 
       - name: Publicar Story no Instagram
-        if: ${{ inputs.publicar }}
+        if: ${{ github.event_name == 'schedule' || inputs.publicar }}
         env:
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
