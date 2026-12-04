@@ -1,0 +1,362 @@
+name: Instagram - Stories de ofertas
+
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar Story com preço conferido"
+        type: boolean
+        default: false
+      linha:
+        description: "Linha do produto (obrigatória para publicar)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram-stories
+  cancel-in-progress: false
+
+jobs:
+  publicar-story:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: instagram
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: pip install requests pillow gspread google-auth
+
+      - name: Preparar Story
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          LINHA: ${{ inputs.linha }}
+          PUBLICAR: ${{ inputs.publicar }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import gspread
+          from fluxo_instagram import obter_foto, achar_logo
+          from gerar_post import gerar_story
+
+          pasta = "saida_stories"
+          os.makedirs(pasta, exist_ok=True)
+
+          manifesto = f"{pasta}/story.json"
+
+          if os.path.exists(manifesto):
+              os.remove(manifesto)
+
+          gc = gspread.service_account_from_dict(
+              json.loads(os.environ["GOOGLE_CREDENTIALS"])
+          )
+
+          aba = gc.open("All World Ofertas").sheet1
+          produtos = aba.get_all_records()
+
+          linha_solicitada = os.environ["LINHA"].strip()
+
+          if os.environ["PUBLICAR"] == "true" and not linha_solicitada:
+              raise SystemExit("Informe a linha do produto conferido.")
+
+          for linha, produto in enumerate(produtos, start=2):
+
+              if linha_solicitada and str(linha) != linha_solicitada:
+                  continue
+
+              status = str(
+                  produto.get("Stories", "")
+              ).strip().lower()
+
+              if status not in ("", "pendente"):
+                  continue
+
+              nome = produto.get("Nome do produto")
+              preco = produto.get("Preço")
+              link = produto.get("Link de afiliado")
+
+              if not nome or not preco or not link:
+                  continue
+
+              foto = obter_foto(
+                  link, f"{pasta}/foto.jpg"
+              )
+
+              if not foto:
+                  continue
+
+              arquivo = f"{pasta}/story.jpg"
+
+              gerar_story(
+                  nome, preco, foto, arquivo, achar_logo()
+              )
+
+              oferta = {
+                  "linha": linha,
+                  "nome": nome,
+                  "preco": preco,
+                  "link": link,
+                  "arquivo": arquivo
+              }
+
+              with open(manifesto, "w", encoding="utf-8") as f:
+                  json.dump(oferta, f, ensure_ascii=False, indent=2)
+
+              print(f"Story preparado: {nome}")
+              print(f"Linha: {linha}")
+              print(f"Preco: {preco}")
+              break
+          else:
+              print("Nenhum produto pendente encontrado.")
+
+          PY
+
+      - name: Salvar arte gerada
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-instagram
+          path: instagram/saida_stories/
+          if-no-files-found: warn
+
+      - name: Disponibilizar imagem publica
+        if: ${{ inputs.publicar }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import shutil
+          import subprocess
+          import requests
+          import time
+
+          caminho = "saida_stories/story.json"
+
+          if not os.path.exists(caminho):
+              raise SystemExit(0)
+
+          with open(caminho, encoding="utf-8") as f:
+              oferta = json.load(f)
+
+          os.makedirs("publicadas/stories", exist_ok=True)
+
+          destino = (
+              "publicadas/stories/story_"
+              + os.environ["GITHUB_RUN_ID"]
+              + "_"
+              + os.environ["GITHUB_RUN_ATTEMPT"]
+              + ".jpg"
+          )
+
+          shutil.copyfile(oferta["arquivo"], destino)
+
+          subprocess.run(
+              ["git", "config", "user.name", "All World Bot"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "config", "user.email",
+               "41898282+github-actions[bot]@users.noreply.github.com"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "add", "--", destino],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "commit", "-m", "Adicionar Story Instagram"],
+              check=True
+          )
+
+          subprocess.run(
+              ["git", "push", "origin", "HEAD:main"],
+              check=True
+          )
+
+          commit = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"],
+              text=True
+          ).strip()
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+
+          url = (
+              f"https://raw.githubusercontent.com/"
+              f"{repo}/{commit}/instagram/{destino}"
+          )
+
+          for tentativa in range(12):
+              r = requests.get(url, timeout=30)
+
+              if r.ok and r.headers.get(
+                  "Content-Type", ""
+              ).startswith("image/"):
+                  break
+
+              time.sleep(5)
+          else:
+              raise SystemExit("Imagem publica indisponivel.")
+
+          oferta["image_url"] = url
+
+          with open(caminho, "w", encoding="utf-8") as f:
+              json.dump(oferta, f, ensure_ascii=False, indent=2)
+
+          PY
+
+      - name: Publicar Story no Instagram
+        if: ${{ inputs.publicar }}
+        env:
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import time
+          import requests
+          import gspread
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          caminho = "saida_stories/story.json"
+
+          if not os.path.exists(caminho):
+              raise SystemExit(0)
+
+          with open(caminho, encoding="utf-8") as f:
+              oferta = json.load(f)
+
+          gc = gspread.service_account_from_dict(
+              json.loads(os.environ["GOOGLE_CREDENTIALS"])
+          )
+
+          aba = gc.open("All World Ofertas").sheet1
+
+          linha = int(oferta["linha"])
+          colunas = aba.row_values(1)
+
+          col_status = colunas.index("Stories") + 1
+          col_data = colunas.index("Data Stories") + 1
+
+          def conferir_planilha():
+              registros = aba.get_all_records()
+
+              if linha - 2 >= len(registros):
+                  raise SystemExit("Linha removida.")
+
+              produto = registros[linha - 2]
+
+              if produto["Link de afiliado"] != oferta["link"]:
+                  raise SystemExit("Link alterado.")
+
+              if produto["Preço"] != oferta["preco"]:
+                  raise SystemExit("Preco alterado.")
+
+              if produto["Nome do produto"] != oferta["nome"]:
+                  raise SystemExit("Produto alterado.")
+
+              status = str(
+                  produto.get("Stories", "")
+              ).strip().lower()
+
+              if status not in ("", "pendente"):
+                  raise SystemExit("Story nao esta pendente.")
+
+          conferir_planilha()
+
+          conta = os.environ["INSTAGRAM_ACCOUNT_ID"]
+          base = "https://graph.facebook.com"
+
+          headers = {
+              "Authorization": "Bearer " + os.environ["INSTAGRAM_TOKEN"]
+          }
+
+          def verificar(r):
+              if not r.ok:
+                  erro = r.json().get("error", {})
+                  raise SystemExit(
+                      f"Erro Meta: {r.status_code}, "
+                      f"codigo {erro.get('code')}, "
+                      f"subcodigo {erro.get('error_subcode')}"
+                  )
+              return r.json()
+
+          criacao = verificar(requests.post(
+              f"{base}/{conta}/media",
+              headers=headers,
+              data={
+                  "image_url": oferta["image_url"],
+                  "media_type": "STORIES"
+              },
+              timeout=60
+          ))["id"]
+
+          for tentativa in range(30):
+              resultado = verificar(requests.get(
+                  f"{base}/{criacao}",
+                  headers=headers,
+                  params={"fields": "status_code"},
+                  timeout=30
+              ))
+
+              estado = resultado.get("status_code")
+
+              if estado == "FINISHED":
+                  break
+
+              if estado in ("ERROR", "EXPIRED"):
+                  raise SystemExit(
+                      f"Erro no processamento: {estado}"
+                  )
+
+              time.sleep(5)
+          else:
+              raise SystemExit("Tempo de processamento excedido.")
+
+          conferir_planilha()
+
+          aba.update_cell(linha, col_status, "Publicando")
+
+          publicacao = verificar(requests.post(
+              f"{base}/{conta}/media_publish",
+              headers=headers,
+              data={"creation_id": criacao},
+              timeout=60
+          ))
+
+          print("Story publicado:", publicacao["id"])
+
+          col_link = colunas.index("Link de afiliado") + 1
+
+          if aba.cell(linha, col_link).value != oferta["link"]:
+              raise SystemExit(
+                  "Story publicado, mas a planilha mudou."
+              )
+
+          data = datetime.now(
+              ZoneInfo("America/Sao_Paulo")
+          ).strftime("%d/%m/%Y %H:%M")
+
+          aba.update_cell(linha, col_data, data)
+          aba.update_cell(linha, col_status, "Postado")
+
+          print("Planilha atualizada com sucesso!")
+
+          PY
