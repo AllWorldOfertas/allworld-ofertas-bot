@@ -31,7 +31,6 @@ jobs:
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-
         run: |
           python <<'PY'
           import os
@@ -49,7 +48,6 @@ jobs:
           ).sheet1
 
           token = os.environ["TELEGRAM_TOKEN"]
-
           canal_principal = "@allworldofertas"
 
           canais = {
@@ -64,9 +62,9 @@ jobs:
               "Moda": "@allworldmoda",
               "Esportes e Fitness": "@allworldesportes",
               "Beleza e Cuidado Pessoal": "@allworldbeleza",
-              "Acessórios para Veículos": None,
-              "Ferramentas": None,
-              "Construção": None
+              "Acessórios para Veículos": "@allworldautomotivo",
+              "Ferramentas": "@allworldferramentas",
+              "Construção": "@allworldferramentas"
           }
 
           dados = aba.get_all_values()
