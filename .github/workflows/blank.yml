@@ -1,29 +1,37 @@
 name: All World Ofertas
+
 on:
   schedule:
     - cron: '*/5 11-23 * * *'
     - cron: '*/5 0-1 * * *'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: all-world-ofertas
   cancel-in-progress: false
+
 jobs:
   publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+
     steps:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - name: Instalar bibliotecas
         run: pip install gspread requests
-      - name: Publicar oferta
+
+      - name: Publicar ofertas
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+
         run: |
           python <<'PY'
           import os
@@ -41,31 +49,144 @@ jobs:
           ).sheet1
 
           token = os.environ["TELEGRAM_TOKEN"]
-          canal = "@allworldofertas"
+
+          canal_principal = "@allworldofertas"
+
+          canais = {
+              "Celulares e Telefones": "@allworldtecnologia",
+              "Informática": "@allworldtecnologia",
+              "Eletrônicos, Áudio e Vídeo": "@allworldtecnologia",
+              "Televisores": "@allworldtecnologia",
+              "Câmeras e Acessórios": "@allworldtecnologia",
+              "Games": "@allworldgamesofertas",
+              "Casa e Móveis": "@allworldcasaecozinha",
+              "Eletrodomésticos": "@allworldeletrodomesticos",
+              "Moda": "@allworldmoda",
+              "Esportes e Fitness": "@allworldesportes",
+              "Beleza e Cuidado Pessoal": "@allworldbeleza",
+              "Acessórios para Veículos": None,
+              "Ferramentas": None,
+              "Construção": None
+          }
 
           dados = aba.get_all_values()
           colunas = dados[0]
 
-          col_link = colunas.index("Link de afiliado")
-          col_nome = colunas.index("Nome do produto")
-          col_preco = colunas.index("Preço")
-          col_telegram = colunas.index("Telegram")
+          obrigatorias = [
+              "Link de afiliado",
+              "Nome do produto",
+              "Preço",
+              "Categoria",
+              "Destaque",
+              "Telegram",
+              "Telegram Categoria"
+          ]
+
+          for coluna in obrigatorias:
+              if colunas.count(coluna) != 1:
+                  raise SystemExit(
+                      f"Cabeçalho ausente ou duplicado: {coluna}"
+                  )
+
+          indices = {
+              nome: colunas.index(nome)
+              for nome in obrigatorias
+          }
+
+          def publicar(i, coluna, canal, mensagem, link):
+              atual = aba.row_values(i)
+              atual += [""] * len(colunas)
+
+              if atual[indices["Link de afiliado"]] != link:
+                  raise SystemExit("A linha da oferta mudou.")
+
+              if atual[indices[coluna]].strip():
+                  return False
+
+              aba.update_cell(
+                  i, indices[coluna] + 1, "ENVIANDO"
+              )
+
+              try:
+                  resposta = requests.post(
+                      f"https://api.telegram.org/bot{token}/sendMessage",
+                      json={
+                          "chat_id": canal,
+                          "text": mensagem
+                      },
+                      timeout=30
+                  )
+
+                  sucesso = (
+                      resposta.ok
+                      and resposta.json().get("ok")
+                  )
+
+              except (requests.RequestException, ValueError):
+                  sucesso = False
+
+              if aba.cell(
+                  i, indices["Link de afiliado"] + 1
+              ).value != link:
+                  raise SystemExit(
+                      "Confira a publicação: a linha mudou."
+                  )
+
+              aba.update_cell(
+                  i,
+                  indices[coluna] + 1,
+                  "SIM" if sucesso else "VERIFICAR"
+              )
+
+              if sucesso:
+                  print(f"Oferta publicada em {canal}")
+              else:
+                  print(f"Confira a publicação em {canal}")
+
+              return sucesso
+
+          houve_tentativa = False
+          houve_erro = False
 
           for i, linha in enumerate(dados[1:], start=2):
-              linha = linha + [""] * len(colunas)
+              linha += [""] * len(colunas)
 
-              link = linha[col_link]
-              nome = linha[col_nome]
-              preco = linha[col_preco]
-              publicado = linha[col_telegram]
+              produto = {
+                  nome: linha[indice].strip()
+                  for nome, indice in indices.items()
+              }
 
-              if publicado.strip() or not all([link, nome, preco]):
+              link = produto["Link de afiliado"]
+              nome = produto["Nome do produto"]
+              preco = produto["Preço"]
+              categoria = produto["Categoria"]
+
+              destaque = (
+                  produto["Destaque"].lower() == "sim"
+              )
+
+              if not all([link, nome, preco]):
+                  continue
+
+              canal_categoria = canais.get(categoria)
+
+              enviar_categoria = (
+                  canal_categoria
+                  and not produto["Telegram Categoria"]
+              )
+
+              enviar_principal = (
+                  destaque
+                  and not produto["Telegram"]
+              )
+
+              if not enviar_categoria and not enviar_principal:
                   continue
 
               preco = preco.replace("R$", "").strip()
 
               mensagem = (
-                  "🔥 ALL WORLD OFERTAS 🔥\n\n"
+                  "🔥 ALLWORLD OFERTAS 🔥\n\n"
                   f"📦 {nome}\n\n"
                   f"💰 Por apenas R$ {preco}\n\n"
                   f"🛒 Compre pelo Mercado Livre:\n{link}\n\n"
@@ -73,27 +194,35 @@ jobs:
                   "Link de afiliado: podemos receber comissão."
               )
 
-              aba.update_cell(i, col_telegram + 1, "ENVIANDO")
+              houve_tentativa = True
 
-              try:
-                  resposta = requests.post(
-                      f"https://api.telegram.org/bot{token}/sendMessage",
-                      json={"chat_id": canal, "text": mensagem},
-                      timeout=60
-                  )
+              if enviar_categoria:
+                  if not publicar(
+                      i,
+                      "Telegram Categoria",
+                      canal_categoria,
+                      mensagem,
+                      link
+                  ):
+                      houve_erro = True
 
-                  if resposta.ok and resposta.json().get("ok"):
-                      aba.update_cell(i, col_telegram + 1, "SIM")
-                      print("Oferta publicada:", nome)
-                  else:
-                      aba.update_cell(i, col_telegram + 1, "VERIFICAR")
-                      raise SystemExit("Confira a publicação no Telegram.")
-
-              except Exception:
-                  aba.update_cell(i, col_telegram + 1, "VERIFICAR")
-                  raise SystemExit("Confira o Telegram antes de repetir.")
+              if enviar_principal:
+                  if not publicar(
+                      i,
+                      "Telegram",
+                      canal_principal,
+                      mensagem,
+                      link
+                  ):
+                      houve_erro = True
 
               break
-          else:
-              print("Nenhuma oferta pendente.")
+
+          if not houve_tentativa:
+              print("Nenhuma oferta elegível pendente.")
+
+          if houve_erro:
+              raise SystemExit(
+                  "Confira os canais antes de repetir."
+              )
           PY
