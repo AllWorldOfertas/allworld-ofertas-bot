@@ -67,7 +67,7 @@ jobs:
               json.loads(os.environ["GOOGLE_CREDENTIALS"])
           )
 
-          aba = gc.open("All World Ofertas").sheet1
+          aba = gc.open("AllWorld Ofertas").sheet1
           produtos = aba.get_all_records()
 
           linha_solicitada = os.environ["LINHA"].strip()
@@ -166,7 +166,7 @@ jobs:
           shutil.copyfile(oferta["arquivo"], destino)
 
           subprocess.run(
-              ["git", "config", "user.name", "All World Bot"],
+              ["git", "config", "user.name", "AllWorld Bot"],
               check=True
           )
 
@@ -250,7 +250,7 @@ jobs:
               json.loads(os.environ["GOOGLE_CREDENTIALS"])
           )
 
-          aba = gc.open("All World Ofertas").sheet1
+          aba = gc.open("AllWorld Ofertas").sheet1
 
           linha = int(oferta["linha"])
           colunas = aba.row_values(1)
