@@ -169,7 +169,7 @@ def _lista_suspensa(aba, coluna_idx, valores, linhas=1000):
                  "showCustomUi": True, "strict": False}}}
 
 
-def preparar_planilha(nome="All World Ofertas", aba=None):
+def preparar_planilha(nome="AllWorld Ofertas", aba=None):
     """Configura as listas suspensas pelos nomes dos cabeçalhos."""
 
     if aba is None:
@@ -277,7 +277,7 @@ def montar_legenda_carrossel(categoria, itens, incluir_links=True):
 
 
 def montar_legenda_individual(nome, preco, link, incluir_link=True):
-    linhas = ["🔥 ACHADINHO ALL WORLD OFERTAS!", "", f"📦 {nome}", f"💰 Por apenas {_preco_txt(preco)}"]
+    linhas = ["🔥 ACHADINHO ALLWORLD OFERTAS!", "", f"📦 {nome}", f"💰 Por apenas {_preco_txt(preco)}"]
     if incluir_link:
         linhas += ["", f"🛒 Compre pelo Mercado Livre: {link}"]
     linhas += ["", "👆 Link também no perfil (link da bio).", "", AVISO, "", HASHTAGS_BASE]
@@ -287,7 +287,7 @@ def montar_legenda_individual(nome, preco, link, incluir_link=True):
 def testar_carrossel(
     categoria=None,
     max_itens=8,
-    nome_planilha="All World Ofertas",
+    nome_planilha="AllWorld Ofertas",
     logo="logo.png",
     pasta="saida"
 ):
@@ -386,7 +386,7 @@ def testar_carrossel(
         "categoria": categoria
     }
 def preparar_proxima_oferta(
-    nome_planilha="All World Ofertas",
+    nome_planilha="AllWorld Ofertas",
     logo="logo.png",
     pasta="saida"
 ):
