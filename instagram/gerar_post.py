@@ -1,4 +1,4 @@
-"""Gerador de imagens de post para o Instagram da All World Ofertas.
+"""Gerador de imagens de post para o Instagram da AllWorld Ofertas.
 
 Uso rápido (teste):
     python3 gerar_post.py
@@ -137,7 +137,7 @@ def gerar_post_individual(nome, preco, foto, saida, logo, selo="OFERTA"):
     d.rectangle((0, 0, W, 150), fill=VERDE)
     lg = logo_redonda(logo, 110)
     img.paste(lg, (48, 20), lg)
-    d.text((185, 38), "ALL WORLD", font=fonte(44), fill=BRANCO)
+    d.text((185, 38), "ALLWORLD", font=fonte(44), fill=BRANCO)
     d.text((185, 86), "OFERTAS", font=fonte(30, False), fill=(205, 220, 208))
     # selo
     sw = d.textlength(selo, font=fonte(34)) + 56
@@ -276,7 +276,7 @@ def gerar_slide_final(saida, logo, chamada="SIGA NOSSA PÁGINA"):
         radius=60, fill=CREME
     )
 
-    d.text((W // 2, 1010), "SIGA A ALL WORLD OFERTAS",
+    d.text((W // 2, 1010), "SIGA A ALLWORLD OFERTAS",
            font=fonte(36), fill=VERDE, anchor="mm")
 
     d.text((W // 2, 1190), "Confira os produtos no link da bio",
