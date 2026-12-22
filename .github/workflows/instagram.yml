@@ -133,7 +133,7 @@ jobs:
               destinos.append(destino)
 
           subprocess.run(
-              ["git", "config", "user.name", "All World Bot"],
+              ["git", "config", "user.name", "AllWorld Bot"],
               check=True
           )
 
@@ -229,7 +229,7 @@ jobs:
               json.loads(os.environ["GOOGLE_CREDENTIALS"])
           )
 
-          aba = gc.open("All World Ofertas").sheet1
+          aba = gc.open("AllWorld Ofertas").sheet1
 
           colunas = aba.row_values(1)
 
