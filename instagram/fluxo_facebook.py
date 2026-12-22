@@ -19,7 +19,7 @@ def publicar_facebook():
         json.loads(os.environ["GOOGLE_CREDENTIALS"])
     )
 
-    aba = gc.open("All World Ofertas").sheet1
+    aba = gc.open("AllWorld Ofertas").sheet1
 
     colunas = aba.row_values(1)
     col_status = colunas.index("Facebook") + 1
@@ -67,7 +67,7 @@ def publicar_facebook():
         reais, centavos = formatar_preco(preco)
 
         legenda = (
-            "🔥 ACHADINHO ALL WORLD OFERTAS!\n\n"
+            "🔥 ACHADINHO ALLWORLD OFERTAS!\n\n"
             f"📦 {nome}\n"
             f"💰 Por apenas R$ {reais},{centavos}\n\n"
             f"🛒 Compre pelo Mercado Livre:\n{link}\n\n"
