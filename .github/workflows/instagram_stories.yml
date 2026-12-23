@@ -103,7 +103,7 @@ jobs:
               arquivo = f"{pasta}/story.jpg"
 
               gerar_story(
-                  nome, preco, foto, arquivo, achar_logo()
+                  nome, preco, foto, arquivo, achar_logo(), link
               )
 
               oferta = {
