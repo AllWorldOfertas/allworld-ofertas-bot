@@ -193,44 +193,51 @@ def _fundo_gradiente(W, H, topo, base):
 
 
 def gerar_story(nome, preco, foto, saida, logo, link=None, preco_antigo=None):
+    """Story 1080x1920 desenhado PARA o balao clicavel de link.
+
+    O link NAO vai desenhado na arte: quem publica coloca o sticker nativo
+    "PEGAR A OFERTA" (editor-json do instagram-cli) no centro da bandeja
+    tracejada do rodape, em x=0.5, y=0.885. A bandeja e as setas fazem o
+    balao parecer parte do layout, nao um adesivo jogado por cima.
+    """
     W, H = 1080, 1920
     img = _fundo_gradiente(W, H, VERDE_CLARO, VERDE_ESCURO)
     d = ImageDraw.Draw(img)
 
-    # topo: logo + marca
-    lg = logo_redonda(logo, 132)
-    img.paste(lg, (64, 120), lg)
-    d.text((224, 148), "ALLWORLD", font=fonte(52), fill=BRANCO)
-    d.text((226, 212), "OFERTAS", font=fonte(34, False), fill=AMARELO)
+    # topo: logo + marca (abaixo da barra do Instagram)
+    lg = logo_redonda(logo, 120)
+    img.paste(lg, (64, 108), lg)
+    d.text((212, 132), "ALLWORLD", font=fonte(50), fill=BRANCO)
+    d.text((214, 192), "OFERTAS", font=fonte(32, False), fill=AMARELO)
 
-    # selo de urgencia
     selo = "OFERTA DO DIA"
-    f_selo = fonte(40)
-    sw = d.textlength(selo, font=f_selo) + 72
-    d.rounded_rectangle((W - 64 - sw, 140, W - 64, 232), radius=46, fill=AMARELO)
-    d.text((W - 64 - sw / 2, 186), selo, font=f_selo, fill=VERDE_ESCURO, anchor="mm")
+    f_selo = fonte(38)
+    sw = d.textlength(selo, font=f_selo) + 68
+    d.rounded_rectangle((W - 64 - sw, 126, W - 64, 212), radius=43, fill=AMARELO)
+    d.text((W - 64 - sw / 2, 169), selo, font=f_selo, fill=VERDE_ESCURO, anchor="mm")
 
-    d.text((W // 2, 340), "ACHADINHO QUE VALE A PENA", font=fonte(46),
+    d.text((W // 2, 292), "ACHADINHO QUE VALE A PENA", font=fonte(46),
            fill=BRANCO, anchor="mm")
+    d.rounded_rectangle((W // 2 - 90, 330, W // 2 + 90, 342), radius=6, fill=AMARELO)
 
     # foto com sombra
-    sombra = Image.new("RGBA", (960, 800), (0, 0, 0, 0))
-    ImageDraw.Draw(sombra).rounded_rectangle((0, 0, 959, 799), radius=52,
+    sombra = Image.new("RGBA", (960, 700), (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle((0, 0, 959, 699), radius=52,
                                              fill=(0, 0, 0, 110))
-    img.paste(sombra, (72, 412), sombra)
-    cartao = cartao_foto(foto, 960, 800, raio=52)
-    img.paste(cartao, (60, 396), cartao)
+    img.paste(sombra, (72, 382), sombra)
+    cartao = cartao_foto(foto, 960, 700, raio=52)
+    img.paste(cartao, (60, 366), cartao)
 
     # nome do produto
-    f_nome = fonte(48)
+    f_nome = fonte(47)
     linhas = quebrar_texto(d, nome, f_nome, W - 140, 3)
-    y = 1246
+    y = 1108
     for ln in linhas:
         d.text((W // 2, y), ln, font=f_nome, fill=BRANCO, anchor="ma")
-        y += 62
+        y += 60
 
     # preco: de/por quando houver preco antigo maior
-    d.rounded_rectangle((90, 1446, W - 90, 1656), radius=48, fill=CREME)
+    d.rounded_rectangle((90, 1290, W - 90, 1500), radius=48, fill=CREME)
     reais, cent = formatar_preco(preco)
     texto_preco = f"R$ {reais},{cent}"
     mostrou_de = False
@@ -244,41 +251,55 @@ def gerar_story(nome, preco, foto, saida, logo, link=None, preco_antigo=None):
         if valor_antigo > valor_atual > 0:
             de = f"de R$ {ra},{ca}"
             f_de = fonte(42, False)
-            d.text((W // 2, 1496), de, font=f_de, fill=(120, 120, 120), anchor="mm")
+            d.text((W // 2, 1342), de, font=f_de, fill=(120, 120, 120), anchor="mm")
             largura = d.textlength(de, font=f_de)
-            d.line((W // 2 - largura / 2, 1496, W // 2 + largura / 2, 1496),
+            d.line((W // 2 - largura / 2, 1342, W // 2 + largura / 2, 1342),
                    fill=(190, 60, 40), width=5)
             desconto = round((1 - valor_atual / valor_antigo) * 100)
             if desconto >= 5:
                 badge = f"-{desconto}%"
                 f_badge = fonte(44)
                 bw = d.textlength(badge, font=f_badge) + 52
-                d.rounded_rectangle((W - 130 - bw, 1410, W - 130, 1496),
+                d.rounded_rectangle((W - 130 - bw, 1254, W - 130, 1340),
                                     radius=43, fill=LARANJA)
-                d.text((W - 130 - bw / 2, 1453), badge, font=f_badge,
+                d.text((W - 130 - bw / 2, 1297), badge, font=f_badge,
                        fill=BRANCO, anchor="mm")
             mostrou_de = True
     if not mostrou_de:
-        d.text((W // 2, 1496), "POR APENAS", font=fonte(36, False),
+        d.text((W // 2, 1342), "POR APENAS", font=fonte(36, False),
                fill=VERDE_CLARO, anchor="mm")
-    d.text((W // 2, 1586), texto_preco, font=fonte(112), fill=VERDE, anchor="mm")
+    d.text((W // 2, 1430), texto_preco, font=fonte(112), fill=VERDE, anchor="mm")
 
-    # CTA grande: a API do Instagram nao permite sticker de link em story
-    # publicado por robo, entao o caminho ate o produto vai desenhado na arte.
-    d.rounded_rectangle((90, 1696, W - 90, 1852), radius=48, fill=AMARELO)
-    d.text((W // 2, 1752), "LINK DO PRODUTO NA BIO", font=fonte(48),
-           fill=VERDE_ESCURO, anchor="mm")
-    if link:
-        link_curto = str(link).replace("https://", "").replace("http://", "").strip("/")
-        d.text((W // 2, 1816), link_curto, font=fonte(40), fill=VERDE,
-               anchor="mm")
-    else:
-        d.text((W // 2, 1816), "ou responde QUERO que te mando o link",
-               font=fonte(36), fill=VERDE, anchor="mm")
-    d.text((W // 2, 1892), "Preço sujeito a alteração • Link de afiliado",
-           font=fonte(24, False), fill=(205, 220, 208), anchor="mm")
+    # chamada + setas apontando para onde entra o balao clicavel
+    d.text((W // 2, 1552), "TOCA NO BOTÃO PRA PEGAR", font=fonte(42),
+           fill=AMARELO, anchor="mm")
+    for cx in (W // 2 - 330, W // 2 + 330):
+        d.polygon([(cx - 24, 1582), (cx + 24, 1582), (cx, 1618)], fill=AMARELO)
+
+    # bandeja tracejada: o sticker de link entra centralizado aqui
+    # (centro em y=1700, ou seja, y normalizado 0.885)
+    x0, y0, x1, y1, r = 130, 1600, W - 130, 1800, 100
+    camada = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dc = ImageDraw.Draw(camada)
+    dc.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=(255, 255, 255, 26))
+    img.paste(camada, (0, 0), camada)
+    d = ImageDraw.Draw(img)
+    traco, vao = 26, 18
+    x = x0 + r
+    while x < x1 - r:
+        fim = min(x + traco, x1 - r)
+        d.line((x, y0, fim, y0), fill=AMARELO, width=5)
+        d.line((x, y1, fim, y1), fill=AMARELO, width=5)
+        x += traco + vao
+    for cx, cy, a0 in [(x0 + r, y0 + r, 180), (x1 - r, y0 + r, 270),
+                       (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90)]:
+        d.arc((cx - r, cy - r, cx + r, cy + r), a0, a0 + 90, fill=AMARELO, width=5)
+
+    d.text((W // 2, 1852), "Preço sujeito a alteração • Link de afiliado",
+           font=fonte(26, False), fill=(205, 220, 208), anchor="mm")
     img.save(saida, quality=95)
     return saida
+
 
 def gerar_capa_carrossel(titulo, subtitulo, saida, logo):
     W, H = 1080, 1350
