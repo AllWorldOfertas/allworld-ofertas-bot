@@ -143,7 +143,7 @@ def testar_planilha(limite=3, nome_planilha="AllWorld Ofertas", logo="logo.png",
             print("   pulando esta linha")
             continue
         gerar_post_individual(nome, preco, foto, f"{pasta}/feed_{i}.jpg", logo)
-        gerar_story(nome, preco, foto, f"{pasta}/story_{i}.jpg", logo)
+        gerar_story(nome, preco, foto, f"{pasta}/story_{i}.jpg", logo, link)
         print(f"   gerado: {pasta}/feed_{i}.jpg e {pasta}/story_{i}.jpg")
 
 
@@ -421,7 +421,7 @@ def preparar_proxima_oferta(
         )
 
         gerar_story(
-            nome, preco, foto, story, logo
+            nome, preco, foto, story, logo, link
         )
 
         legenda = montar_legenda_individual(

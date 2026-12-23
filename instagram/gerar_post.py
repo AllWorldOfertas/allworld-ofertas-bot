@@ -5,7 +5,7 @@ Uso rápido (teste):
 
 Funções principais:
     gerar_post_individual(nome, preco, foto, saida, logo)  -> 1080x1350 (feed 4:5)
-    gerar_story(nome, preco, foto, saida, logo)            -> 1080x1920 (story 9:16)
+    gerar_story(nome, preco, foto, saida, logo, link)      -> 1080x1920 (story 9:16)
     gerar_capa_carrossel(titulo, subtitulo, saida, logo)   -> 1080x1350
 """
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -171,7 +171,7 @@ def gerar_post_individual(nome, preco, foto, saida, logo, selo="OFERTA"):
     return saida
 
 
-def gerar_story(nome, preco, foto, saida, logo):
+def gerar_story(nome, preco, foto, saida, logo, link=None):
     W, H = 1080, 1920
     img = Image.new("RGB", (W, H), VERDE)
     d = ImageDraw.Draw(img)
@@ -189,13 +189,24 @@ def gerar_story(nome, preco, foto, saida, logo):
         d.text((W // 2, y), ln, font=f_nome, fill=BRANCO, anchor="ma")
         y += 60
 
-    d.rounded_rectangle((90, 1500, W - 90, 1700), radius=40, fill=CREME)
+    d.rounded_rectangle((90, 1480, W - 90, 1660), radius=40, fill=CREME)
     reais, cent = formatar_preco(preco)
     texto_preco = f"R$ {reais},{cent}"
-    d.text((W // 2, 1600), texto_preco, font=fonte(112), fill=VERDE, anchor="mm")
+    d.text((W // 2, 1570), texto_preco, font=fonte(104), fill=VERDE, anchor="mm")
 
-    d.text((W // 2, 1790), "Veja no link do perfil", font=fonte(38), fill=BRANCO, anchor="mm")
-    d.text((W // 2, 1850), "Preço sujeito a alteração • Link de afiliado",
+    # CTA grande: a API do Instagram nao permite sticker de link em story
+    # publicado por robo, entao o caminho ate o produto vai desenhado na arte.
+    d.rounded_rectangle((90, 1690, W - 90, 1840), radius=40, fill=BRANCO)
+    d.text((W // 2, 1745), "LINK DO PRODUTO NA BIO", font=fonte(46),
+           fill=VERDE, anchor="mm")
+    if link:
+        link_curto = str(link).replace("https://", "").replace("http://", "").strip("/")
+        d.text((W // 2, 1805), link_curto, font=fonte(38), fill=VERDE_CLARO,
+               anchor="mm")
+    else:
+        d.text((W // 2, 1805), "ou responde QUERO que te mando o link",
+               font=fonte(34), fill=VERDE_CLARO, anchor="mm")
+    d.text((W // 2, 1885), "Preço sujeito a alteração • Link de afiliado",
            font=fonte(24, False), fill=(205, 220, 208), anchor="mm")
     img.save(saida, quality=95)
     return saida
