@@ -16,6 +16,9 @@ VERDE_CLARO = (62, 102, 74)
 CREME = (243, 237, 228)
 BRANCO = (255, 255, 255)
 TEXTO = (28, 28, 28)
+AMARELO = (255, 196, 0)   # destaque estilo canais de ofertas
+LARANJA = (255, 122, 26)
+VERDE_ESCURO = (18, 38, 27)
 
 import os
 
@@ -171,46 +174,111 @@ def gerar_post_individual(nome, preco, foto, saida, logo, selo="OFERTA"):
     return saida
 
 
-def gerar_story(nome, preco, foto, saida, logo, link=None):
-    W, H = 1080, 1920
-    img = Image.new("RGB", (W, H), VERDE)
+def _fundo_gradiente(W, H, topo, base):
+    """Gradiente vertical suave (visual premium dos canais de ofertas)."""
+    img = Image.new("RGB", (W, H), topo)
     d = ImageDraw.Draw(img)
-    lg = logo_redonda(logo, 150)
-    img.paste(lg, ((W - 150) // 2, 150), lg)
-    d.text((W // 2, 335), "ACHADINHO DO DIA", font=fonte(52), fill=BRANCO, anchor="mm")
+    for y in range(H):
+        t = y / max(H - 1, 1)
+        cor = tuple(int(topo[i] + (base[i] - topo[i]) * t) for i in range(3))
+        d.line((0, y, W, y), fill=cor)
+    # circulos decorativos translucidos nos cantos
+    camada = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dc = ImageDraw.Draw(camada)
+    for (cx, cy, r, alfa) in [(-140, 120, 300, 42), (W + 120, 520, 340, 34),
+                              (-160, H - 260, 360, 38), (W + 90, H - 80, 260, 46)]:
+        dc.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255, alfa))
+    img.paste(camada, (0, 0), camada)
+    return img
 
-    cartao = cartao_foto(foto, 960, 820)
-    img.paste(cartao, (60, 420), cartao)
 
-    f_nome = fonte(46)
+def gerar_story(nome, preco, foto, saida, logo, link=None, preco_antigo=None):
+    W, H = 1080, 1920
+    img = _fundo_gradiente(W, H, VERDE_CLARO, VERDE_ESCURO)
+    d = ImageDraw.Draw(img)
+
+    # topo: logo + marca
+    lg = logo_redonda(logo, 132)
+    img.paste(lg, (64, 120), lg)
+    d.text((224, 148), "ALLWORLD", font=fonte(52), fill=BRANCO)
+    d.text((226, 212), "OFERTAS", font=fonte(34, False), fill=AMARELO)
+
+    # selo de urgencia
+    selo = "OFERTA DO DIA"
+    f_selo = fonte(40)
+    sw = d.textlength(selo, font=f_selo) + 72
+    d.rounded_rectangle((W - 64 - sw, 140, W - 64, 232), radius=46, fill=AMARELO)
+    d.text((W - 64 - sw / 2, 186), selo, font=f_selo, fill=VERDE_ESCURO, anchor="mm")
+
+    d.text((W // 2, 340), "ACHADINHO QUE VALE A PENA", font=fonte(46),
+           fill=BRANCO, anchor="mm")
+
+    # foto com sombra
+    sombra = Image.new("RGBA", (960, 800), (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle((0, 0, 959, 799), radius=52,
+                                             fill=(0, 0, 0, 110))
+    img.paste(sombra, (72, 412), sombra)
+    cartao = cartao_foto(foto, 960, 800, raio=52)
+    img.paste(cartao, (60, 396), cartao)
+
+    # nome do produto
+    f_nome = fonte(48)
     linhas = quebrar_texto(d, nome, f_nome, W - 140, 3)
-    y = 1290
+    y = 1246
     for ln in linhas:
         d.text((W // 2, y), ln, font=f_nome, fill=BRANCO, anchor="ma")
-        y += 60
+        y += 62
 
-    d.rounded_rectangle((90, 1480, W - 90, 1660), radius=40, fill=CREME)
+    # preco: de/por quando houver preco antigo maior
+    d.rounded_rectangle((90, 1446, W - 90, 1656), radius=48, fill=CREME)
     reais, cent = formatar_preco(preco)
     texto_preco = f"R$ {reais},{cent}"
-    d.text((W // 2, 1570), texto_preco, font=fonte(104), fill=VERDE, anchor="mm")
+    mostrou_de = False
+    if preco_antigo:
+        ra, ca = formatar_preco(preco_antigo)
+        try:
+            valor_antigo = float(f"{ra.replace('.', '')}.{ca}")
+            valor_atual = float(f"{reais.replace('.', '')}.{cent}")
+        except ValueError:
+            valor_antigo = valor_atual = 0
+        if valor_antigo > valor_atual > 0:
+            de = f"de R$ {ra},{ca}"
+            f_de = fonte(42, False)
+            d.text((W // 2, 1496), de, font=f_de, fill=(120, 120, 120), anchor="mm")
+            largura = d.textlength(de, font=f_de)
+            d.line((W // 2 - largura / 2, 1496, W // 2 + largura / 2, 1496),
+                   fill=(190, 60, 40), width=5)
+            desconto = round((1 - valor_atual / valor_antigo) * 100)
+            if desconto >= 5:
+                badge = f"-{desconto}%"
+                f_badge = fonte(44)
+                bw = d.textlength(badge, font=f_badge) + 52
+                d.rounded_rectangle((W - 130 - bw, 1410, W - 130, 1496),
+                                    radius=43, fill=LARANJA)
+                d.text((W - 130 - bw / 2, 1453), badge, font=f_badge,
+                       fill=BRANCO, anchor="mm")
+            mostrou_de = True
+    if not mostrou_de:
+        d.text((W // 2, 1496), "POR APENAS", font=fonte(36, False),
+               fill=VERDE_CLARO, anchor="mm")
+    d.text((W // 2, 1586), texto_preco, font=fonte(112), fill=VERDE, anchor="mm")
 
     # CTA grande: a API do Instagram nao permite sticker de link em story
     # publicado por robo, entao o caminho ate o produto vai desenhado na arte.
-    d.rounded_rectangle((90, 1690, W - 90, 1840), radius=40, fill=BRANCO)
-    d.text((W // 2, 1745), "LINK DO PRODUTO NA BIO", font=fonte(46),
-           fill=VERDE, anchor="mm")
+    d.rounded_rectangle((90, 1696, W - 90, 1852), radius=48, fill=AMARELO)
+    d.text((W // 2, 1752), "LINK DO PRODUTO NA BIO", font=fonte(48),
+           fill=VERDE_ESCURO, anchor="mm")
     if link:
         link_curto = str(link).replace("https://", "").replace("http://", "").strip("/")
-        d.text((W // 2, 1805), link_curto, font=fonte(38), fill=VERDE_CLARO,
+        d.text((W // 2, 1816), link_curto, font=fonte(40), fill=VERDE,
                anchor="mm")
     else:
-        d.text((W // 2, 1805), "ou responde QUERO que te mando o link",
-               font=fonte(34), fill=VERDE_CLARO, anchor="mm")
-    d.text((W // 2, 1885), "Preço sujeito a alteração • Link de afiliado",
+        d.text((W // 2, 1816), "ou responde QUERO que te mando o link",
+               font=fonte(36), fill=VERDE, anchor="mm")
+    d.text((W // 2, 1892), "Preço sujeito a alteração • Link de afiliado",
            font=fonte(24, False), fill=(205, 220, 208), anchor="mm")
     img.save(saida, quality=95)
     return saida
-
 
 def gerar_capa_carrossel(titulo, subtitulo, saida, logo):
     W, H = 1080, 1350
