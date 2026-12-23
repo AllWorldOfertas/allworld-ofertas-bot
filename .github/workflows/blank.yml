@@ -35,6 +35,7 @@ jobs:
           python <<'PY'
           import os
           import json
+          import time
           import gspread
           import requests
 
@@ -105,23 +106,50 @@ jobs:
                   i, indices[coluna] + 1, "ENVIANDO"
               )
 
-              try:
-                  resposta = requests.post(
-                      f"https://api.telegram.org/bot{token}/sendMessage",
-                      json={
-                          "chat_id": canal,
-                          "text": mensagem
-                      },
-                      timeout=30
+              sucesso = False
+
+              for tentativa in range(3):
+                  try:
+                      resposta = requests.post(
+                          f"https://api.telegram.org/bot{token}/sendMessage",
+                          json={
+                              "chat_id": canal,
+                              "text": mensagem
+                          },
+                          timeout=30
+                      )
+                      dados_resposta = resposta.json()
+
+                  except (requests.RequestException, ValueError) as erro:
+                      print(
+                          f"Erro ao publicar em {canal}: "
+                          f"{type(erro).__name__}"
+                      )
+                      break
+
+                  if resposta.ok and dados_resposta.get("ok"):
+                      sucesso = True
+                      break
+
+                  codigo = dados_resposta.get(
+                      "error_code", resposta.status_code
+                  )
+                  descricao = dados_resposta.get(
+                      "description", "sem descrição"
+                  )
+                  print(
+                      f"Telegram recusou {canal}: "
+                      f"{codigo} {descricao}"
                   )
 
-                  sucesso = (
-                      resposta.ok
-                      and resposta.json().get("ok")
-                  )
+                  if codigo != 429 and codigo < 500:
+                      break
 
-              except (requests.RequestException, ValueError):
-                  sucesso = False
+                  if tentativa < 2:
+                      espera = dados_resposta.get(
+                          "parameters", {}
+                      ).get("retry_after", 5)
+                      time.sleep(min(max(int(espera), 1), 30))
 
               if aba.cell(
                   i, indices["Link de afiliado"] + 1
